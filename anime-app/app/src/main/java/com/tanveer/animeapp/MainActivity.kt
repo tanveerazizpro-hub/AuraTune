@@ -4,38 +4,30 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -47,95 +39,143 @@ class MainActivity : ComponentActivity() {
 private val Night = Color(0xFF090B12)
 private val Panel = Color(0xFF151925)
 private val Accent = Color(0xFF9B8CFF)
+private val Muted = Color(0xFF9AA2B5)
 
 @Composable
 private fun AnimeApp() {
-    var selectedTab by remember { mutableIntStateOf(0) }
-    val titles = listOf("Violet Evergarden", "Frieren", "Mob Psycho 100", "Your Name")
-    Surface(modifier = Modifier.fillMaxSize(), color = Night) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            Column(modifier = Modifier.weight(1f).padding(top = 28.dp)) {
-                Text(
-                    "KONNICHIWA",
-                    color = Accent,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(horizontal = 20.dp)
-                )
-                Text(
-                    "Find your next\nfavorite story.",
-                    color = Color.White,
-                    fontSize = 30.sp,
-                    lineHeight = 36.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    modifier = Modifier.padding(start = 20.dp, top = 8.dp)
-                )
-                Spacer(Modifier.height(24.dp))
-                Text(
-                    "FEATURED PICKS",
-                    color = Color(0xFF9AA2B5),
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(horizontal = 20.dp)
-                )
-                Spacer(Modifier.height(12.dp))
-                LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    items(titles) { title ->
-                        Column(
-                            modifier = Modifier
-                                .padding(start = if (title == titles.first()) 20.dp else 0.dp)
-                                .background(Panel, RoundedCornerShape(18.dp))
-                                .padding(16.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .height(145.dp)
-                                    .fillMaxWidth()
-                                    .background(Color(0xFF272D42), RoundedCornerShape(12.dp)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text("✦", color = Accent, fontSize = 36.sp)
+    var tab by remember { mutableIntStateOf(0) }
+    var search by remember { mutableStateOf("") }
+    var results by remember { mutableStateOf<List<Anime>>(emptyList()) }
+    var loading by remember { mutableStateOf(true) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var selected by remember { mutableStateOf<Anime?>(null) }
+    val scope = rememberCoroutineScope()
+
+    fun load(term: String? = null) {
+        scope.launch {
+            loading = true
+            error = null
+            try {
+                results = AniListRepository.getAnime(term)
+            } catch (e: Exception) {
+                error = e.message ?: "Could not load anime. Check your connection."
+            } finally {
+                loading = false
+            }
+        }
+    }
+
+    LaunchedEffect(Unit) { load() }
+
+    Surface(Modifier.fillMaxSize(), color = Night) {
+        Column(Modifier.fillMaxSize()) {
+            if (selected != null) {
+                Column(Modifier.weight(1f).fillMaxWidth().padding(20.dp)) {
+                    Text("‹  BACK", color = Accent, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.clickable { selected = null }.padding(vertical = 8.dp))
+                    AsyncImage(selected!!.image, selected!!.title,
+                        Modifier.fillMaxWidth().height(300.dp),
+                        contentScale = androidx.compose.ui.layout.ContentScale.Fit)
+                    Spacer(Modifier.height(16.dp))
+                    Text(selected!!.title, color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
+                    Text("★ ${selected!!.score ?: "N/A"}  •  ${selected!!.episodes?.let { "$it episodes" } ?: "Episode count unknown"}", color = Accent)
+                    Spacer(Modifier.height(12.dp))
+                    Text(selected!!.description.replace(Regex("<[^>]*>"), ""),
+                        color = Muted, fontSize = 14.sp, lineHeight = 21.sp)
+                }
+            } else {
+                Column(Modifier.weight(1f).fillMaxWidth()) {
+                    if (tab == 2) {
+                        Column(Modifier.fillMaxSize().padding(24.dp),
+                            verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+                            Icon(Icons.Default.Bookmark, null, tint = Accent, modifier = Modifier.size(34.dp))
+                            Spacer(Modifier.height(12.dp))
+                            Text("Your watchlist is coming next", color = Color.White, fontWeight = FontWeight.Bold)
+                            Text("Saving titles and episode progress are our next milestone.", color = Muted)
+                        }
+                    } else {
+                        Column(Modifier.padding(horizontal = 20.dp).padding(top = 28.dp)) {
+                            Text("ANIME UNIVERSE", color = Accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            Text(if (tab == 0) "Find your next\nfavorite story." else "Discover anime.",
+                                color = Color.White, fontSize = 30.sp, lineHeight = 36.sp,
+                                fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(top = 8.dp))
+                            Spacer(Modifier.height(18.dp))
+                            Row(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(14.dp)).padding(start = 14.dp),
+                                verticalAlignment = Alignment.CenterVertically) {
+                                BasicTextField(
+                                    value = search, onValueChange = { search = it },
+                                    modifier = Modifier.weight(1f).padding(vertical = 15.dp),
+                                    singleLine = true,
+                                    textStyle = TextStyle(color = Color.White, fontSize = 14.sp),
+                                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                                    keyboardActions = KeyboardActions(onSearch = { load(search.trim().ifBlank { null }) }),
+                                    decorationBox = { inner ->
+                                        Box {
+                                            if (search.isEmpty()) Text("Search anime titles...", color = Muted, fontSize = 14.sp)
+                                            inner()
+                                        }
+                                    }
+                                )
+                                IconButton(onClick = { load(search.trim().ifBlank { null }) }) {
+                                    Icon(Icons.Default.Search, "Search", tint = Accent)
+                                }
                             }
+                            Spacer(Modifier.height(18.dp))
+                            Text(if (search.isBlank()) "POPULAR RIGHT NOW" else "SEARCH RESULTS",
+                                color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                             Spacer(Modifier.height(10.dp))
-                            Text(title, color = Color.White, fontWeight = FontWeight.SemiBold)
-                            Text("Anime discovery", color = Color(0xFF9AA2B5), fontSize = 12.sp)
+                        }
+                        when {
+                            loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                CircularProgressIndicator(color = Accent)
+                            }
+                            error != null -> Column(Modifier.fillMaxWidth().padding(24.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(error ?: "Something went wrong", color = Color.White)
+                                Text("Tap to retry", color = Accent,
+                                    modifier = Modifier.clickable { load(search.trim().ifBlank { null }) }.padding(12.dp))
+                            }
+                            results.isEmpty() -> Text("No results found. Try another title.", color = Muted, modifier = Modifier.padding(20.dp))
+                            else -> LazyColumn(
+                                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 4.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                items(results, key = { it.id }) { item -> AnimeRow(item) { selected = item } }
+                            }
                         }
                     }
                 }
-                Spacer(Modifier.height(28.dp))
-                Text(
-                    "YOUR NEXT BINGE STARTS HERE",
-                    color = Color.White,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(horizontal = 20.dp)
-                )
-                Text(
-                    "Explore stories, build your watchlist, and keep your progress in one place.",
-                    color = Color(0xFF9AA2B5),
-                    fontSize = 14.sp,
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
-                )
-            }
-            NavigationBar(containerColor = Panel) {
-                listOf("Home", "Discover", "Watchlist").forEachIndexed { index, label ->
-                    NavigationBarItem(
-                        selected = selectedTab == index,
-                        onClick = { selectedTab = index },
-                        icon = {
-                            when (index) {
-                                0 -> androidx.compose.material3.Icon(Icons.Default.Home, contentDescription = null)
-                                1 -> androidx.compose.material3.Icon(Icons.Default.Search, contentDescription = null)
-                                else -> androidx.compose.material3.Icon(Icons.Default.Bookmark, contentDescription = null)
-                            }
-                        },
-                        label = { Text(label) }
-                    )
+                NavigationBar(containerColor = Panel) {
+                    listOf("Home", "Discover", "Watchlist").forEachIndexed { index, label ->
+                        NavigationBarItem(selected = tab == index, onClick = { tab = index; selected = null },
+                            icon = {
+                                when (index) {
+                                    0 -> Icon(Icons.Default.Home, null)
+                                    1 -> Icon(Icons.Default.Search, null)
+                                    else -> Icon(Icons.Default.Bookmark, null)
+                                }
+                            }, label = { Text(label) })
+                    }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun AnimeRow(anime: Anime, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(16.dp))
+        .clickable(onClick = onClick).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+        AsyncImage(anime.image, anime.title, Modifier.size(88.dp, 116.dp),
+            contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+        Column(Modifier.weight(1f).padding(start = 12.dp)) {
+            Text(anime.title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            Spacer(Modifier.height(6.dp))
+            Text("★ ${anime.score ?: "N/A"}  •  ${anime.episodes?.let { "$it eps" } ?: "Episode count unknown"}", color = Accent, fontSize = 12.sp)
+            Spacer(Modifier.height(6.dp))
+            val summary = anime.description.replace(Regex("<[^>]*>"), "").take(105)
+            Text(if (summary.length == 105) "$summary…" else summary,
+                color = Muted, fontSize = 12.sp, lineHeight = 16.sp)
         }
     }
 }
