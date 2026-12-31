@@ -1,8 +1,11 @@
 package com.tanveer.animeapp
 
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -26,6 +29,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.media3.common.MediaItem
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.PlayerView
 import coil.compose.AsyncImage
 import kotlinx.coroutines.launch
 
@@ -49,7 +56,11 @@ private fun AnimeApp() {
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
     var selected by remember { mutableStateOf<Anime?>(null) }
+    var videoUri by remember { mutableStateOf<Uri?>(null) }
     val scope = rememberCoroutineScope()
+    val videoPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) videoUri = uri
+    }
 
     fun load(term: String? = null) {
         scope.launch {
@@ -68,22 +79,30 @@ private fun AnimeApp() {
     LaunchedEffect(Unit) { load() }
 
     Surface(Modifier.fillMaxSize(), color = Night) {
-        Column(Modifier.fillMaxSize()) {
-            if (selected != null) {
-                Column(Modifier.weight(1f).fillMaxWidth().padding(20.dp)) {
-                    Text("‹  BACK", color = Accent, fontWeight = FontWeight.Bold,
-                        modifier = Modifier.clickable { selected = null }.padding(vertical = 8.dp))
-                    AsyncImage(selected!!.image, selected!!.title,
-                        Modifier.fillMaxWidth().height(300.dp),
-                        contentScale = androidx.compose.ui.layout.ContentScale.Fit)
-                    Spacer(Modifier.height(16.dp))
-                    Text(selected!!.title, color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
-                    Text("★ ${selected!!.score ?: "N/A"}  •  ${selected!!.episodes?.let { "$it episodes" } ?: "Episode count unknown"}", color = Accent)
-                    Spacer(Modifier.height(12.dp))
-                    Text(selected!!.description.replace(Regex("<[^>]*>"), ""),
-                        color = Muted, fontSize = 14.sp, lineHeight = 21.sp)
-                }
-            } else {
+        when {
+            videoUri != null -> LocalVideoPlayer(videoUri!!, onBack = { videoUri = null })
+            selected != null -> Column(Modifier.fillMaxSize().padding(20.dp)) {
+                Text("‹  BACK", color = Accent, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.clickable { selected = null }.padding(vertical = 8.dp))
+                AsyncImage(selected!!.image, selected!!.title,
+                    Modifier.fillMaxWidth().height(280.dp),
+                    contentScale = androidx.compose.ui.layout.ContentScale.Fit)
+                Spacer(Modifier.height(16.dp))
+                Text(selected!!.title, color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
+                Text("★ ${selected!!.score ?: "N/A"}  •  ${selected!!.episodes?.let { "$it episodes" } ?: "Episode count unknown"}", color = Accent)
+                Spacer(Modifier.height(12.dp))
+                Text(selected!!.description.replace(Regex("<[^>]*>"), ""),
+                    color = Muted, fontSize = 14.sp, lineHeight = 21.sp)
+                Spacer(Modifier.height(20.dp))
+                Button(
+                    onClick = { videoPicker.launch(arrayOf("video/*")) },
+                    colors = ButtonDefaults.buttonColors(containerColor = Accent),
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Choose an episode video", color = Night, fontWeight = FontWeight.Bold) }
+                Text("Select a video file stored on your device or one you have permission to play.",
+                    color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+            }
+            else -> Column(Modifier.fillMaxSize()) {
                 Column(Modifier.weight(1f).fillMaxWidth()) {
                     if (tab == 2) {
                         Column(Modifier.fillMaxSize().padding(24.dp),
@@ -159,6 +178,33 @@ private fun AnimeApp() {
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun LocalVideoPlayer(uri: Uri, onBack: () -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val player = remember(uri) {
+        ExoPlayer.Builder(context).build().apply {
+            setMediaItem(MediaItem.fromUri(uri))
+            prepare()
+            playWhenReady = true
+        }
+    }
+    DisposableEffect(player) {
+        onDispose { player.release() }
+    }
+    Column(Modifier.fillMaxSize().background(Color.Black)) {
+        Text("‹  BACK TO ANIME", color = Accent, fontWeight = FontWeight.Bold,
+            modifier = Modifier.clickable(onClick = onBack).padding(18.dp))
+        AndroidView(
+            factory = { viewContext -> PlayerView(viewContext).apply { this.player = player } },
+            modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f)
+        )
+        Text("Local video playback", color = Color.White, fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(18.dp))
+        Text("Playback uses Android Media3. Select a video you own or are authorised to watch.",
+            color = Muted, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 18.dp))
     }
 }
 
